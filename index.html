@@ -114,6 +114,12 @@ footer{text-align:center;color:var(--muted);font-size:13px;padding:10px 0 4px}
 .ach.locked{opacity:.45}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:104px;z-index:90;background:var(--ink);color:var(--bg);border-radius:999px;padding:11px 20px;font-size:15px;box-shadow:var(--shadow);max-width:92vw;text-align:center}
 
+.task{display:flex;align-items:center;gap:10px;padding:11px 0;border-bottom:1px dashed var(--line)}
+.task:last-of-type{border-bottom:none}.task .box{font-size:22px;flex:none}.task .grow{flex:1;min-width:0}
+.task.done .grow{opacity:.62}.focus-card{outline:3px solid var(--accent2);outline-offset:2px}
+.path-row{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px dashed var(--line)}
+.path-row:last-child{border-bottom:none}.path-row .grow{flex:1;min-width:0}
+.path-row .progress{margin-top:5px}
 .app-id{display:flex;align-items:center;gap:10px;min-width:0}
 .app-badge{width:44px;height:44px;flex:none;border-radius:13px;box-shadow:0 4px 12px rgba(0,0,0,.14)}
 .app-chip{display:inline-block;vertical-align:2px;margin-left:7px;padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:800;letter-spacing:.04em}
@@ -131,7 +137,7 @@ footer{text-align:center;color:var(--muted);font-size:13px;padding:10px 0 4px}
 </div>
 </header>
 <main id="app"></main>
-<footer>动物园德语入门 · v1.2<br><span class="muted">进度只存在你自己的浏览器里</span></footer>
+<footer>动物园德语入门 · v1.3<br><span class="muted">进度只存在你自己的浏览器里</span></footer>
 <nav class="bottom" id="bottomNav"></nav>
 <div id="toastBox"></div>
 <script>
@@ -177,8 +183,8 @@ function sceneHtml(){
 var THEMES=[["pink","🍰 粉色蛋糕店"],["forest","🌲 奶油森林"],["night","🌙 夜晚小鸮"],["sakura","🌸 樱花春日"],["beach","🏖️ 海边夏日"],["maple","🍁 秋日枫林"],["xmas","🎄 雪夜圣诞"],["magic","🔮 魔法学院"],["camp","⛺ 星空露营"],["ocean","🪸 海底世界"],["candy","🎡 糖果游乐园"],["mintchoco","🍫 薄巧冰淇淋"],["castle","🏰 新天鹅堡"],["market","🥨 慕尼黑市集"],["blackforest","🌲 黑森林小屋"]];
 var KEY="zoo-deutsch-v1";
 var state=load();
-function load(){try{var s=JSON.parse(localStorage.getItem(KEY));if(s&&typeof s==="object")return Object.assign(def(),s);}catch(e){}return def();}
-function def(){return{theme:"maple",notebook:{},learnedSentences:{},readStories:{},grammarDone:{},wrong:[],pronDone:false,knownWords:{},activity:{},discussed:{}};}
+function load(){try{var s=JSON.parse(localStorage.getItem(KEY));if(s&&typeof s==="object"){var st=Object.assign(def(),s);["notebook","learnedSentences","readStories","grammarDone","knownWords","activity","discussed","pronSeen"].forEach(function(k){if(!st[k]||typeof st[k]!=="object")st[k]={};});if(!Array.isArray(st.wrong))st.wrong=[];if(["easy","standard","hard"].indexOf(st.planLevel)<0)st.planLevel="standard";return st;}}catch(e){}return def();}
+function def(){return{theme:"maple",notebook:{},learnedSentences:{},readStories:{},grammarDone:{},wrong:[],pronDone:false,knownWords:{},activity:{},discussed:{},planLevel:"standard",pronSeen:{},dailyPlan:null};}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(state));}catch(e){}}
 function today(){var d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
 function touch(){state.activity[today()]=1;save();}
@@ -220,12 +226,105 @@ function achievements(){var nb=Object.keys(state.notebook).length;var mastered=O
 ["🎓","语法小毕业",Object.keys(state.grammarDone).length>=8,"完成全部 8 个专题"],
 ["🔥","连学 3 天",streak()>=3,"连续学习 3 天"],
 ["🌈","连学 7 天",streak()>=7,"连续学习 7 天"]];}
+
+/* ===== v1.3 每日计划 + 续学定位 ===== */
+var PLANS={easy:{label:"🌱 轻松",words:5,sents:2},standard:{label:"🐾 标准",words:10,sents:3},hard:{label:"🔥 努力",words:15,sents:5}};
+var pendingFlash=false,sentFocus=null,pronFocus=null;
+function wordSeen(w){var k=wordKey(w);return !!(state.knownWords[k]||state.notebook[k]);}
+function nextWordIdx(){for(var i=0;i<DATA.vocab.length;i++)if(!wordSeen(DATA.vocab[i]))return i;return -1;}
+function nextSentIdx(){for(var i=0;i<DATA.sentences.length;i++)if(!state.learnedSentences[i])return i;return -1;}
+function nextStory(){for(var i=0;i<DATA.stories.length;i++)if(!state.readStories[DATA.stories[i].id])return DATA.stories[i];return null;}
+function nextGrammar(){for(var i=0;i<DATA.grammar.length;i++)if(!state.grammarDone[DATA.grammar[i].id])return DATA.grammar[i];return null;}
+function nextPronIdx(){for(var i=0;i<DATA.pron.length;i++)if(!state.pronSeen[i])return i;return -1;}
+function dueList(){return Object.values(state.notebook).filter(function(w){return w.due<=today();}).sort(function(a,b){return a.due<b.due?-1:1;});}
+function learnedWordCount(){return DATA.vocab.filter(wordSeen).length;}
+function ensureDaily(){
+ var lvl=state.planLevel,p=PLANS[lvl],d=state.dailyPlan;
+ if(!d||d.date!==today()){
+  var ns=nextStory();
+  d={date:today(),level:lvl,
+   wordKeys:DATA.vocab.filter(function(w){return !wordSeen(w);}).slice(0,p.words).map(wordKey),
+   sentIdx:DATA.sentences.map(function(x,i){return i;}).filter(function(i){return !state.learnedSentences[i];}).slice(0,p.sents),
+   storyId:ns?ns.id:DATA.stories[dayIndex(DATA.stories.length)].id};
+  state.dailyPlan=d;save();return d;
+ }
+ if(d.level!==lvl){
+  function adjust(list,target,isDone,pool){
+   var done=list.filter(isDone),todo=list.filter(function(x){return !isDone(x);});
+   todo=todo.slice(0,Math.max(0,target-done.length));
+   var out=done.concat(todo);
+   for(var i=0;i<pool.length&&out.length<target;i++)if(out.indexOf(pool[i])<0)out.push(pool[i]);
+   return out;
+  }
+  d.wordKeys=adjust(d.wordKeys||[],p.words,function(k){return !!(state.knownWords[k]||state.notebook[k]);},
+   DATA.vocab.filter(function(w){return !wordSeen(w);}).map(wordKey));
+  d.sentIdx=adjust(d.sentIdx||[],p.sents,function(i){return !!state.learnedSentences[i];},
+   DATA.sentences.map(function(x,i){return i;}).filter(function(i){return !state.learnedSentences[i];}));
+  d.level=lvl;save();
+ }
+ return d;
+}
+function dailyStatus(){
+ var d=ensureDaily();
+ var wDone=d.wordKeys.filter(function(k){return !!(state.knownWords[k]||state.notebook[k]);}).length;
+ var sDone=d.sentIdx.filter(function(i){return !!state.learnedSentences[i];}).length;
+ var story=DATA.stories.filter(function(x){return x.id===d.storyId;})[0]||DATA.stories[0];
+ var due=dueList().length;
+ var tasks=[
+  {icon:"🃏",title:"学新词 "+d.wordKeys.length+" 个",sub:"已完成 "+wDone+" / "+d.wordKeys.length+"，按顺序推进不重复",done:wDone>=d.wordKeys.length,btn:"去背词",act:"dailyWords"},
+  {icon:"💬",title:"学句型 "+d.sentIdx.length+" 句",sub:"已完成 "+sDone+" / "+d.sentIdx.length+"，整句背下来就能用",done:sDone>=d.sentIdx.length,btn:"去学句",act:"dailySents"},
+  {icon:"📒",title:"复习到期词",sub:due?("有 "+due+" 个词到期，按记忆间隔优先复习"):"今天没有到期词，耳朵放假",done:due===0,btn:"去复习",act:"dailyReview"},
+  {icon:"📖",title:"读 1 篇超短故事",sub:"《"+story.titleZh+"》"+(state.readStories[story.id]?" · 已读完 ✅":" · 点词解释+中文对照"),done:!!state.readStories[story.id],btn:"去读",act:"dailyStory"}];
+ var doneCount=tasks.filter(function(t){return t.done;}).length;
+ if(doneCount===tasks.length)touch();
+ return{d:d,tasks:tasks,doneCount:doneCount,story:story};
+}
+function dailyHtml(){
+ var st=dailyStatus(),p=PLANS[state.planLevel];
+ var lines=["慢就是快，今天这一小步就够了。","不用一次学完，动物们陪你排队前进。","学完打勾的样子最可爱了。","昨天不会的，今天认识一个就是赢。"];
+ var line=lines[dayIndex(lines.length)];
+ return '<div class="card"><h2>🎯 今日任务</h2><p class="muted">🦉 小鸮：'+line+'（'+p.label+'档：新词 '+p.words+' 个 + 句型 '+p.sents+' 句 + 复习 + 故事）</p>'
+ +'<div class="chips">'+Object.keys(PLANS).map(function(k){return '<button class="chip '+(state.planLevel===k?"on":"")+'" data-plan="'+k+'">'+PLANS[k].label+' · 词'+PLANS[k].words+'/句'+PLANS[k].sents+'</button>';}).join("")+'</div>'
+ +'<div class="progress"><i style="width:'+Math.round(st.doneCount/st.tasks.length*100)+'%"></i></div><p class="muted">今日完成 '+st.doneCount+" / "+st.tasks.length+(st.doneCount===st.tasks.length?" · 全部完成，打卡成功 🎉":"")+'</p>'
+ +st.tasks.map(function(t){return '<div class="task'+(t.done?" done":"")+'"><span class="box">'+(t.done?"✅":"⬜")+'</span><div class="grow"><b>'+t.icon+" "+esc(t.title)+'</b><div class="muted">'+esc(t.sub)+'</div></div>'+(t.done?"":'<button class="btn small" data-task="'+t.act+'">'+t.btn+'</button>')+'</div>';}).join("")
+ +'</div>';
+}
+function pathHtml(){
+ var stages=[
+  {icon:"🗣️",name:"发音",done:Object.keys(state.pronSeen).length,total:DATA.pron.length,act:"contPron",next:nextPronIdx()>=0?("下一张："+DATA.pron[nextPronIdx()].grapheme):"发音卡全认过啦"},
+  {icon:"💬",name:"句型",done:Object.keys(state.learnedSentences).length,total:DATA.sentences.length,act:"contSent",next:nextSentIdx()>=0?("下一句："+DATA.sentences[nextSentIdx()].de):"句型全学会啦"},
+  {icon:"🃏",name:"词卡",done:learnedWordCount(),total:DATA.vocab.length,act:"contVocab",next:nextWordIdx()>=0?("下一个词："+wordKey(DATA.vocab[nextWordIdx()])):"词卡全见过啦"},
+  {icon:"📖",name:"故事",done:Object.keys(state.readStories).length,total:DATA.stories.length,act:"contStory",next:nextStory()?("下一篇：《"+nextStory().titleZh+"》"):"故事全读完啦"},
+  {icon:"🔬",name:"语法",done:Object.keys(state.grammarDone).length,total:DATA.grammar.length,act:"contGrammar",next:nextGrammar()?("下一专题："+nextGrammar().title):"语法全毕业啦"}];
+ var sug=stages.filter(function(x){return x.done<x.total;})[0];
+ return '<div class="card"><h2>🗺️ 学习路径</h2><p class="muted">发音 → 句型 → 词卡 → 故事 → 语法，一步一步来。点「继续」直达下一个没学的，不用翻到底。</p>'
+ +stages.map(function(x){var pct=x.total?Math.round(x.done/x.total*100):100;return '<div class="path-row"><span style="font-size:22px">'+x.icon+'</span><div class="grow"><b>'+x.name+'</b> <span class="muted">'+x.done+" / "+x.total+" · "+pct+'%</span><div class="progress"><i style="width:'+pct+'%"></i></div><div class="muted">'+esc(x.next)+'</div></div><button class="btn ghost small" data-cont="'+x.act+'">继续 ▶</button></div>';}).join("")
+ +(sug?'<p class="muted" style="margin-top:10px">🦦 海獭建议下一步：先去「'+sug.name+'」——'+esc(sug.next)+'。</p>':'<p class="muted" style="margin-top:10px">🎉 全部板块都走完啦，动物园为你撒花！</p>')
+ +'</div>';
+}
+function startFlashQueue(queue){flashQueue=queue;flashIdx=0;flashFlip=false;pendingFlash=true;go("vocab");}
+function contVocab(){var i=nextWordIdx();if(i<0){toast("词卡全见过啦，去词汇本复习吧 📒");go("notebook");return;}startFlashQueue(DATA.vocab.slice(i).filter(function(w){return !wordSeen(w);}));}
+function contSent(){var i=nextSentIdx();if(i<0){toast("句型全学会啦 🎉");go("sentences");return;}sentCat="全部";sentFilter="todo";sentShow=10;sentFocus=i;go("sentences");}
+function contPron(){var i=nextPronIdx();if(i<0){toast("发音卡全认过啦 🎉");go("pron");return;}pronFilter="todo";pronShow=7;pronFocus=i;go("pron");}
+function contStory(){var st=nextStory();if(!st){toast("故事全读完啦 🎉");go("stories");return;}go("story",st.id);}
+function contGrammar(){var g=nextGrammar();if(!g){toast("语法全毕业啦 🎓");go("grammar");return;}go("gtopic",g.id);}
+function bindDaily(){
+ document.querySelectorAll("[data-plan]").forEach(function(b){b.onclick=function(){state.planLevel=b.getAttribute("data-plan");save();keepScroll(render);};});
+ document.querySelectorAll("[data-cont]").forEach(function(b){b.onclick=function(){window[b.getAttribute("data-cont")]();};});
+ document.querySelectorAll("[data-task]").forEach(function(b){b.onclick=function(){
+  var act=b.getAttribute("data-task"),d=ensureDaily();
+  if(act==="dailyWords"){var byKey={};DATA.vocab.forEach(function(w){byKey[wordKey(w)]=w;});var q=d.wordKeys.filter(function(k){return !(state.knownWords[k]||state.notebook[k]);}).map(function(k){return byKey[k];}).filter(Boolean);if(q.length)startFlashQueue(q);else contVocab();}
+  else if(act==="dailySents"){var nxt=d.sentIdx.filter(function(i){return !state.learnedSentences[i];})[0];if(nxt==null)contSent();else{sentCat="全部";sentFilter="todo";sentShow=10;sentFocus=nxt;go("sentences");}}
+  else if(act==="dailyReview"){reviewQueue=[];reviewIdx=0;go("review");}
+  else if(act==="dailyStory"){go("story",d.storyId);}
+ };});
+}
 function vHome(){var h=new Date().getHours();var greet=h<6?"夜深了，小鸮陪你轻轻学一会儿 🌙":h<11?"Guten Morgen! 早上好 ☀️":h<14?"Guten Tag! 中午好 🌤️":h<18?"Guten Tag! 下午好 🍰":"Guten Abend! 晚上好 🌆";
 var s=DATA.sentences[dayIndex(DATA.sentences.length)];var st=DATA.stories[dayIndex(DATA.stories.length)];
 var nb=Object.keys(state.notebook).length,due=Object.values(state.notebook).filter(function(x){return x.due<=today();}).length;
 $("app").innerHTML=sceneHtml()+'<div class="card"><h2>'+greet+'</h2><p class="muted">多邻国分数 10 的基础完全够用——你已经认识 Hallo 和 Danke 了，剩下的我们一步一步来。先发音、再句型、然后读超短故事，动物们全程陪读。</p>'+memberRow()+'<div class="bubble" id="memberBubble">点一点小动物，听听他们说什么 👆</div>'+
 '<div class="stats"><div class="stat"><b>'+streak()+'</b><span>连续天数</span></div><div class="stat"><b>'+Object.keys(state.learnedSentences).length+"/"+DATA.sentences.length+'</b><span>已学句型</span></div><div class="stat"><b>'+nb+'</b><span>词汇本</span></div><div class="stat"><b>'+Object.keys(state.readStories).length+"/"+DATA.stories.length+'</b><span>已读故事</span></div></div></div>'+
-'<div class="card"><span class="tag">💬 每日一句</span><p class="de">'+esc(s.de)+'</p><p class="zh">'+esc(s.zh)+'</p><div class="row">'+audioBtn(s.de)+'<button class="btn small" onclick="go(\'sentences\')">去学句型</button></div></div>'+
+dailyHtml()+pathHtml()+'<div class="card"><span class="tag">💬 每日一句</span><p class="de">'+esc(s.de)+'</p><p class="zh">'+esc(s.zh)+'</p><div class="row">'+audioBtn(s.de)+'<button class="btn small" onclick="go(\'sentences\')">去学句型</button></div></div>'+
 '<div class="card"><span class="tag">📖 今日小故事</span><h3>'+esc(st.titleDe)+' · '+esc(st.titleZh)+'</h3><p class="muted">'+MEMBERS[st.hero].emoji+" "+MEMBERS[st.hero].name+"主演 · "+esc(st.topic)+" · A1 超短篇，带中文对照开关</p>"+'<button class="btn small" onclick="go(\'story\',\''+st.id+'\')">读今天的故事</button></div>'+
 (due?'<div class="card"><h3>📒 有 '+due+' 个词到期复习</h3><button class="btn small" onclick="go(\'review\')">开始复习</button></div>':"")+
 '<div class="grid2">'+
@@ -236,12 +335,26 @@ $("app").innerHTML=sceneHtml()+'<div class="card"><h2>'+greet+'</h2><p class="mu
 '<button class="entry" onclick="go(\'grammar\')"><b>🔬 语法小课堂</b><p>冠词、变位、语序，成员口吻慢慢讲</p></button>'+
 '<button class="entry" onclick="go(\'notebook\')"><b>📒 我的词汇本</b><p>字母排序 · 性别筛选 · 记忆曲线复习</p></button>'+
 '<button class="entry" onclick="go(\'data\')"><b>💾 数据与备份</b><p>导出/导入全部进度与词汇本</p></button></div>'+
-'<div class="card"><h3>🏅 成就</h3>'+achievements().map(function(a){return '<div class="ach '+(a[2]?"":"locked")+'"><span style="font-size:24px">'+a[0]+'</span><div><b>'+a[1]+'</b><div class="muted">'+a[3]+(a[2]?" · 已点亮 🎉":"")+"</div></div></div>";}).join("")+"</div>";}
+'<div class="card"><h3>🏅 成就</h3>'+achievements().map(function(a){return '<div class="ach '+(a[2]?"":"locked")+'"><span style="font-size:24px">'+a[0]+'</span><div><b>'+a[1]+'</b><div class="muted">'+a[3]+(a[2]?" · 已点亮 🎉":"")+"</div></div></div>";}).join("")+"</div>";bindDaily();}
 /* 发音课 */
-var pronQuizState=null;
-function vPron(){var html='<div class="card"><h2>🗣️ 发音课</h2><p class="muted">德语有个好消息：拼写和发音对应很规律。把下面这些组合认熟，看到生词也能自己念出来。慢就是快，一天认几个就行。</p><div class="row"><button class="btn" onclick="startPronQuiz()">🎧 发音小测验</button>'+(state.pronDone?'<span class="tag">已完成 🎉</span>':"")+'</div></div><div id="pronQuizBox"></div>';
-html+=DATA.pron.map(function(p){return '<div class="card"><div class="row"><span class="de" style="font-size:30px">'+esc(p.grapheme)+'</span><span class="tag">'+esc(p.approx)+'</span></div><p class="zh">'+esc(p.rule)+'</p><div class="row">'+p.examples.map(function(e){return '<span class="part"><b>'+esc(e[0])+'</b> '+esc(e[1])+'</span>'+audioBtn(e[0]);}).join("")+"</div></div>";}).join("");
-$("app").innerHTML=html;bindSpeak();}
+var pronQuizState=null,pronFilter="todo",pronShow=7;
+function vPron(){
+ var idxs=DATA.pron.map(function(p,i){return i;}).filter(function(i){return pronFilter==="all"||(pronFilter==="todo"?!state.pronSeen[i]:!!state.pronSeen[i]);});
+ if(pronFocus!=null){var pos=idxs.indexOf(pronFocus);if(pos>=0)pronShow=Math.max(pronShow,pos+1);}
+ var shown=idxs.slice(0,pronShow);
+ var html='<div class="card"><h2>🗣️ 发音课</h2><p class="muted">德语有个好消息：拼写和发音对应很规律。把下面这些组合认熟，看到生词也能自己念出来。慢就是快，一天认几个就行。已认过 '+Object.keys(state.pronSeen).length+" / "+DATA.pron.length+'。</p><div class="row"><button class="btn" id="contPronBtn">▶ 继续学习</button><button class="btn ghost" onclick="startPronQuiz()">🎧 发音小测验</button>'+(state.pronDone?'<span class="tag">测验已完成 🎉</span>':"")+'</div>'
+ +'<div class="chips">'+[["todo","未学"],["all","全部"],["done","已学"]].map(function(x){return '<button class="chip '+(pronFilter===x[0]?"on":"")+'" data-pf="'+x[0]+'">'+x[1]+"</button>";}).join("")+"</div></div><div id=\"pronQuizBox\"></div>";
+ html+=shown.map(function(i){var p=DATA.pron[i];var seen=!!state.pronSeen[i];
+  return '<div class="card'+(i===pronFocus?" focus-card":"")+'" id="pron-'+i+'"><div class="row"><span class="de" style="font-size:30px">'+esc(p.grapheme)+'</span><span class="tag">'+esc(p.approx)+"</span>"+(seen?'<span class="tag">已认过 ✅</span>':"")+'</div><p class="zh">'+esc(p.rule)+'</p><div class="row">'+p.examples.map(function(e){return '<span class="part"><b>'+esc(e[0])+"</b> "+esc(e[1])+"</span>"+audioBtn(e[0]);}).join("")+'</div><div class="row" style="margin-top:10px"><button class="btn ghost small" data-pronseen="'+i+'">'+(seen?"取消标记":"✅ 认过了")+"</button></div></div>";}).join("");
+ if(!shown.length)html+='<div class="card"><p class="muted">'+(pronFilter==="todo"?"发音卡全认过啦 🎉 去做小测验巩固一下吧。":"这里还没有卡片。")+"</p></div>";
+ if(idxs.length>pronShow)html+='<button class="btn ghost" id="pronMore" style="width:100%">加载更多（还剩 '+(idxs.length-pronShow)+' 张）</button>';
+ $("app").innerHTML=html;bindSpeak();
+ $("contPronBtn").onclick=contPron;
+ document.querySelectorAll("[data-pf]").forEach(function(b){b.onclick=function(){pronFilter=b.getAttribute("data-pf");pronShow=7;pronFocus=null;keepScroll(render);};});
+ document.querySelectorAll("[data-pronseen]").forEach(function(b){b.onclick=function(){var i=b.getAttribute("data-pronseen");if(state.pronSeen[i])delete state.pronSeen[i];else{state.pronSeen[i]=1;touch();toast("认过一张，耳朵又灵了一点 🦉");}save();keepScroll(render);};});
+ var more=$("pronMore");if(more)more.onclick=function(){pronShow+=7;keepScroll(render);};
+ if(pronFocus!=null){var el=$("pron-"+pronFocus);if(el)setTimeout(function(){el.scrollIntoView({behavior:"smooth",block:"center"});},60);pronFocus=null;}
+}
 function startPronQuiz(){pronQuizState={i:0,score:0,answered:false};renderPronQuiz(true);}
 function renderPronQuiz(scroll){var box=$("pronQuizBox");if(!box)return;var q=DATA.pronQuiz[pronQuizState.i];
 if(!q){state.pronDone=true;touch();box.innerHTML='<div class="card"><h3>🎉 测验完成！答对 '+pronQuizState.score+" / "+DATA.pronQuiz.length+'</h3><p class="muted">小鸮说：耳朵已经开始适应德语了，这就是进步。</p></div>';return;}
@@ -254,39 +367,76 @@ $("pqFeed").innerHTML='<div class="bubble">'+(right?"✅ 对啦！":"💛 差一
 $("pqNext").onclick=function(){pronQuizState.i++;pronQuizState.answered=false;keepScroll(renderPronQuiz);};};});
 if(scroll)box.scrollIntoView({behavior:"smooth",block:"start"});}
 /* 句型 */
-var sentCat="全部";
-function vSentences(){var cats=["全部"].concat(Array.from(new Set(DATA.sentences.map(function(s){return s.cat;}))));
-var list=DATA.sentences.filter(function(s){return sentCat==="全部"||s.cat===sentCat;});
-$("app").innerHTML='<div class="card"><h2>💬 生存句型</h2><p class="muted">整句学最划算：不用懂语法，背下来就能用。点「学会了」打卡，换词练习帮你把一句变很多句。</p><div class="chips">'+cats.map(function(c){return '<button class="chip '+(c===sentCat?"on":"")+'" data-cat="'+esc(c)+'">'+esc(c)+"</button>";}).join("")+"</div></div>"+
-list.map(function(s){var idx=DATA.sentences.indexOf(s);var learned=state.learnedSentences[idx];
-return '<div class="card"><span class="tag">'+esc(s.cat)+'</span>'+(learned?' <span class="tag">已学会 ✅</span>':"")+'<p class="de">'+esc(s.de)+'</p><p class="zh">'+esc(s.zh)+'</p><div class="parts">'+s.parts.map(function(p){return '<span class="part"><b>'+esc(p[0])+"</b> "+esc(p[1])+"</span>";}).join("")+'</div><div class="row">'+audioBtn(s.de)+'<button class="btn ghost small" data-learn="'+idx+'">'+(learned?"取消打卡":"✅ 学会了")+'</button><button class="btn ghost small" data-swap="'+idx+'">🔀 换词练习</button></div><div id="swap'+idx+'"></div></div>';}).join("");
-document.querySelectorAll("[data-cat]").forEach(function(b){b.onclick=function(){sentCat=b.getAttribute("data-cat");keepScroll(render);};});
-document.querySelectorAll("[data-learn]").forEach(function(b){b.onclick=function(){var i=b.getAttribute("data-learn");if(state.learnedSentences[i])delete state.learnedSentences[i];else{state.learnedSentences[i]=1;touch();toast("学会一句，乌鸦帮你收好啦 🐦‍⬛");}save();keepScroll(render);};});
-document.querySelectorAll("[data-swap]").forEach(function(b){b.onclick=function(){var i=+b.getAttribute("data-swap");var s=DATA.sentences[i];var box=$("swap"+i);
-box.innerHTML='<div class="bubble"><b>换个词试试：</b><p class="de" style="font-size:18px">'+esc(s.swap.template)+'</p>'+s.swap.options.map(function(o,j){return '<button class="opt" data-j="'+j+'">'+esc(o)+' <span class="muted">'+esc((s.swap.optionZh||[])[j]||"")+"</span></button>";}).join("")+'<div id="swapFeed'+i+'"></div></div>';
-box.querySelectorAll(".opt").forEach(function(o){o.onclick=function(){var j=+o.getAttribute("data-j");var full=s.swap.template.replace("___",s.swap.options[j]);
-$("swapFeed"+i).innerHTML='<p class="de" style="font-size:18px">'+esc(full)+'</p><p class="zh">'+esc(s.swap.note)+'</p>'+audioBtn(full);bindSpeak(box);touch();};});};});
-bindSpeak();}
+var sentCat="全部",sentFilter="todo",sentShow=10;
+function vSentences(){
+ var cats=["全部"].concat(Array.from(new Set(DATA.sentences.map(function(s){return s.cat;}))));
+ var idxs=DATA.sentences.map(function(s,i){return i;}).filter(function(i){
+  return (sentCat==="全部"||DATA.sentences[i].cat===sentCat)
+   &&(sentFilter==="all"||(sentFilter==="todo"?!state.learnedSentences[i]:!!state.learnedSentences[i]));});
+ if(sentFocus!=null){var pos=idxs.indexOf(sentFocus);if(pos>=0)sentShow=Math.max(sentShow,pos+1);}
+ var shown=idxs.slice(0,sentShow);
+ $("app").innerHTML='<div class="card"><h2>💬 生存句型</h2><p class="muted">整句学最划算：不用懂语法，背下来就能用。已学会 '+Object.keys(state.learnedSentences).length+" / "+DATA.sentences.length+' 句，默认只显示没学的，不用翻到底找。</p><div class="row"><button class="btn" id="contSentBtn">▶ 继续学习下一句</button></div>'
+ +'<div class="chips">'+[["todo","未学"],["all","全部"],["done","已学"]].map(function(x){return '<button class="chip '+(sentFilter===x[0]?"on":"")+'" data-sf="'+x[0]+'">'+x[1]+"</button>";}).join("")+"</div>"
+ +'<div class="chips">'+cats.map(function(c){return '<button class="chip '+(c===sentCat?"on":"")+'" data-cat="'+esc(c)+'">'+esc(c)+"</button>";}).join("")+"</div></div>"
+ +shown.map(function(idx){var s=DATA.sentences[idx];var learned=state.learnedSentences[idx];
+  return '<div class="card'+(idx===sentFocus?" focus-card":"")+'" id="sent-'+idx+'"><span class="tag">'+esc(s.cat)+"</span>"+(learned?' <span class="tag">已学会 ✅</span>':"")+'<p class="de">'+esc(s.de)+'</p><p class="zh">'+esc(s.zh)+'</p><div class="parts">'+s.parts.map(function(p){return '<span class="part"><b>'+esc(p[0])+"</b> "+esc(p[1])+"</span>";}).join("")+'</div><div class="row">'+audioBtn(s.de)+'<button class="btn ghost small" data-learn="'+idx+'">'+(learned?"取消打卡":"✅ 学会了")+'</button><button class="btn ghost small" data-swap="'+idx+'">🔀 换词练习</button></div><div id="swap'+idx+'"></div></div>';}).join("")
+ +(!shown.length?'<div class="card"><p class="muted">'+(sentFilter==="todo"?"这一类句型全学会啦 🎉 换个分类或看「已学」复习。":"这里还没有句型。")+"</p></div>":"")
+ +(idxs.length>sentShow?'<button class="btn ghost" id="sentMore" style="width:100%">加载更多（还剩 '+(idxs.length-sentShow)+' 句）</button>':"");
+ $("contSentBtn").onclick=contSent;
+ document.querySelectorAll("[data-sf]").forEach(function(b){b.onclick=function(){sentFilter=b.getAttribute("data-sf");sentShow=10;sentFocus=null;keepScroll(render);};});
+ document.querySelectorAll("[data-cat]").forEach(function(b){b.onclick=function(){sentCat=b.getAttribute("data-cat");sentShow=10;keepScroll(render);};});
+ var more=$("sentMore");if(more)more.onclick=function(){sentShow+=10;keepScroll(render);};
+ document.querySelectorAll("[data-learn]").forEach(function(b){b.onclick=function(){var i=b.getAttribute("data-learn");if(state.learnedSentences[i])delete state.learnedSentences[i];else{state.learnedSentences[i]=1;touch();toast("学会一句，乌鸦帮你收好啦 🐦‍⬛");}save();keepScroll(render);};});
+ document.querySelectorAll("[data-swap]").forEach(function(b){b.onclick=function(){var i=+b.getAttribute("data-swap");var s=DATA.sentences[i];var box=$("swap"+i);
+ box.innerHTML='<div class="bubble"><b>换个词试试：</b><p class="de" style="font-size:18px">'+esc(s.swap.template)+"</p>"+s.swap.options.map(function(o,j){return '<button class="opt" data-j="'+j+'">'+esc(o)+' <span class="muted">'+esc((s.swap.optionZh||[])[j]||"")+"</span></button>";}).join("")+'<div id="swapFeed'+i+'"></div></div>';
+ box.querySelectorAll(".opt").forEach(function(o){o.onclick=function(){var j=+o.getAttribute("data-j");var full=s.swap.template.replace("___",s.swap.options[j]);
+ $("swapFeed"+i).innerHTML='<p class="de" style="font-size:18px">'+esc(full)+'</p><p class="zh">'+esc(s.swap.note)+"</p>"+audioBtn(full);bindSpeak(box);touch();};});};});
+ bindSpeak();
+ if(sentFocus!=null){var el=$("sent-"+sentFocus);if(el)setTimeout(function(){el.scrollIntoView({behavior:"smooth",block:"center"});},60);sentFocus=null;}
+}
 /* 词卡 */
-var vocabTheme="全部",flashQueue=[],flashIdx=0,flashFlip=false;
+var vocabTheme="全部",flashQueue=[],flashIdx=0,flashFlip=false,vocabFilter="todo",vocabShow=30;
 function artBadge(a){return a?'<span class="art-badge '+a+'">'+a+"</span>":"";}
 function wordKey(w){return (w.article?w.article+" ":"")+w.word;}
 function addToNotebook(w,source){var k=wordKey(w);if(!state.notebook[k]){state.notebook[k]={word:w.word,article:w.article||"",plural:w.plural||"",zh:w.zh,theme:w.theme||source||"故事",level:0,due:today(),added:today()};save();return true;}return false;}
-function vVocab(){var themes=["全部"].concat(Array.from(new Set(DATA.vocab.map(function(w){return w.theme;}))));
-$("app").innerHTML='<div class="card"><h2>🃏 基础词卡</h2><p class="muted">名词一定要连冠词一起背：<span class="art-der"><b>der 蓝色</b></span>、<span class="art-die"><b>die 红色</b></span>、<span class="art-das"><b>das 绿色</b></span>。颜色就是记忆钩子。点卡片翻面，不认识的自动进词汇本。</p><div class="chips">'+themes.map(function(t){return '<button class="chip '+(t===vocabTheme?"on":"")+'" data-vt="'+esc(t)+'">'+esc(t)+"</button>";}).join("")+'</div><button class="btn" id="startFlash">▶ 开始背这一组</button></div><div id="flashBox"></div>';
-document.querySelectorAll("[data-vt]").forEach(function(b){b.onclick=function(){vocabTheme=b.getAttribute("data-vt");keepScroll(render);};});
-$("startFlash").onclick=function(){flashQueue=DATA.vocab.filter(function(w){return vocabTheme==="全部"||w.theme===vocabTheme;}).slice().sort(function(){return Math.random()-.5;});flashIdx=0;flashFlip=false;renderFlash(true);};}
+function vVocab(){
+ var themes=["全部"].concat(Array.from(new Set(DATA.vocab.map(function(w){return w.theme;}))));
+ var idxs=DATA.vocab.map(function(w,i){return i;}).filter(function(i){
+  return (vocabTheme==="全部"||DATA.vocab[i].theme===vocabTheme)
+   &&(vocabFilter==="all"||(vocabFilter==="todo"?!wordSeen(DATA.vocab[i]):wordSeen(DATA.vocab[i])));});
+ var shown=idxs.slice(0,vocabShow);
+ $("app").innerHTML='<div class="card"><h2>🃏 基础词卡</h2><p class="muted">名词一定要连冠词一起背：<span class="art-der"><b>der 蓝色</b></span>、<span class="art-die"><b>die 红色</b></span>、<span class="art-das"><b>das 绿色</b></span>。已见过 '+learnedWordCount()+" / "+DATA.vocab.length+' 个词，按顺序推进，点「继续学习」直接到下一个新词。</p>'
+ +'<div class="row"><button class="btn" id="contVocabBtn">▶ 继续学习新词</button><button class="btn ghost" id="startFlash">背这一组（'+esc(vocabTheme)+'）</button></div>'
+ +'<div class="chips">'+themes.map(function(t){return '<button class="chip '+(t===vocabTheme?"on":"")+'" data-vt="'+esc(t)+'">'+esc(t)+"</button>";}).join("")+"</div></div><div id=\"flashBox\"></div>"
+ +'<div class="card"><h3>📋 词表（'+idxs.length+'）</h3><div class="chips">'+[["todo","未学"],["all","全部"],["done","已学"]].map(function(x){return '<button class="chip '+(vocabFilter===x[0]?"on":"")+'" data-vf="'+x[0]+'">'+x[1]+"</button>";}).join("")+"</div>"
+ +(shown.length?shown.map(function(i){var w=DATA.vocab[i];var seen=wordSeen(w);
+   return '<div class="list-item"><span>'+(seen?"✅":"⬜")+'</span><div style="flex:1">'+artBadge(w.article)+' <b class="'+(w.article?"art-"+w.article:"")+'" style="font-size:18px">'+esc(w.word)+'</b> <span class="zh">'+esc(w.zh)+'</span><div class="muted">'+esc(w.theme)+"</div></div>"+audioBtn((w.article?w.article+" ":"")+w.word)+'<button class="btn ghost small" data-fromword="'+i+'">从这里背</button></div>';}).join("")
+  :'<p class="muted">'+(vocabFilter==="todo"?"这一组词全见过啦 🎉":"这里还没有词。")+"</p>")
+ +(idxs.length>vocabShow?'<button class="btn ghost" id="vocabMore" style="width:100%;margin-top:10px">加载更多（还剩 '+(idxs.length-vocabShow)+' 个）</button>':"")
+ +"</div>";
+ $("contVocabBtn").onclick=contVocab;
+ document.querySelectorAll("[data-vt]").forEach(function(b){b.onclick=function(){vocabTheme=b.getAttribute("data-vt");vocabShow=30;keepScroll(render);};});
+ document.querySelectorAll("[data-vf]").forEach(function(b){b.onclick=function(){vocabFilter=b.getAttribute("data-vf");vocabShow=30;keepScroll(render);};});
+ var more=$("vocabMore");if(more)more.onclick=function(){vocabShow+=30;keepScroll(render);};
+ document.querySelectorAll("[data-fromword]").forEach(function(b){b.onclick=function(){var i=+b.getAttribute("data-fromword");startFlashQueue(DATA.vocab.slice(i).filter(function(w){return !wordSeen(w);}));};});
+ $("startFlash").onclick=function(){
+  var pool=DATA.vocab.filter(function(w){return vocabTheme==="全部"||w.theme===vocabTheme;});
+  flashQueue=pool.filter(function(w){return !wordSeen(w);}).concat(pool.filter(wordSeen));
+  flashIdx=0;flashFlip=false;renderFlash(true);};
+ bindSpeak();
+ if(pendingFlash){pendingFlash=false;renderFlash(true);}
+}
 function renderFlash(scroll){var box=$("flashBox");if(!box)return;var w=flashQueue[flashIdx];
-if(!w){box.innerHTML='<div class="card"><h3>🎉 这一组背完啦！</h3><p class="muted">海獭说：今天的你比昨天多认识了几个德语词，这就够了。</p><button class="btn small" onclick="go(\'notebook\')">去词汇本看看</button></div>';touch();return;}
-box.innerHTML='<div class="card"><span class="tag">'+(flashIdx+1)+" / "+flashQueue.length+" · "+esc(w.theme)+'</span><div class="flash" id="flashCard">'+
-(!flashFlip?'<div>'+artBadge(w.article)+'</div><div class="big '+(w.article?"art-"+w.article:"")+'">'+esc(w.word)+'</div><p class="muted">点卡片看意思 👆</p>'
-:'<div class="big" style="font-size:30px">'+esc(w.zh)+'</div>'+(w.plural?'<p class="zh">复数：die '+esc(w.plural)+'</p>':"")+'<p class="de" style="font-size:17px">'+esc(w.example)+'</p><p class="zh">'+esc(w.exZh)+"</p>")+
-'</div><div class="row" style="justify-content:center">'+audioBtn((w.article?w.article+" ":"")+w.word)+
-'<button class="btn ghost" id="flashNo">😵 不认识</button><button class="btn" id="flashYes">✅ 认识</button></div></div>';
+if(!w){box.innerHTML='<div class="card"><h3>🎉 这一组背完啦！</h3><p class="muted">海獭说：今天的你比昨天多认识了几个德语词，这就够了。</p><div class="row"><button class="btn small" onclick="go(\'home\')">回首页看今日任务</button><button class="btn ghost small" onclick="go(\'notebook\')">去词汇本看看</button></div></div>';touch();return;}
+box.innerHTML='<div class="card"><span class="tag">'+(flashIdx+1)+" / "+flashQueue.length+" · "+esc(w.theme)+'</span><div class="flash" id="flashCard">'
++(!flashFlip?'<div>'+artBadge(w.article)+'</div><div class="big '+(w.article?"art-"+w.article:"")+'">'+esc(w.word)+'</div><p class="muted">点卡片看意思 👆</p>'
+:'<div class="big" style="font-size:30px">'+esc(w.zh)+"</div>"+(w.plural?'<p class="zh">复数：die '+esc(w.plural)+"</p>":"")+'<p class="de" style="font-size:17px">'+esc(w.example)+'</p><p class="zh">'+esc(w.exZh)+"</p>")
++'</div><div class="row" style="justify-content:center">'+audioBtn((w.article?w.article+" ":"")+w.word)
++'<button class="btn ghost" id="flashNo">😵 不认识</button><button class="btn" id="flashYes">✅ 认识</button></div></div>';
 bindSpeak(box);
 $("flashCard").onclick=function(){flashFlip=!flashFlip;keepScroll(renderFlash);};
-$("flashYes").onclick=function(){state.knownWords[wordKey(w)]=1;save();flashIdx++;flashFlip=false;keepScroll(renderFlash);};
-$("flashNo").onclick=function(){addToNotebook(w);toast("已放进词汇本，慢慢来 📒");flashIdx++;flashFlip=false;keepScroll(renderFlash);};
+$("flashYes").onclick=function(){state.knownWords[wordKey(w)]=1;touch();save();flashIdx++;flashFlip=false;keepScroll(renderFlash);};
+$("flashNo").onclick=function(){addToNotebook(w);touch();toast("已放进词汇本，慢慢来 📒");flashIdx++;flashFlip=false;keepScroll(renderFlash);};
 if(scroll)box.scrollIntoView({behavior:"smooth",block:"start"});}
 /* 词汇本 */
 var nbSort="alpha",nbArticle="全部",nbTheme="全部",nbSearch="";
@@ -347,7 +497,7 @@ function vData(){
 }
 /* 复习 */
 var reviewQueue=[],reviewIdx=0,reviewFlip=false,reviewMode="flip";
-function vReview(){if(!reviewQueue.length||reviewIdx>=reviewQueue.length){var items=Object.values(state.notebook);reviewQueue=items.filter(function(w){return w.due<=today();});if(!reviewQueue.length)reviewQueue=items.slice();reviewQueue.sort(function(){return Math.random()-.5;});reviewIdx=0;reviewFlip=false;}
+function vReview(){if(!reviewQueue.length||reviewIdx>=reviewQueue.length){var items=Object.values(state.notebook);reviewQueue=dueList();if(!reviewQueue.length)reviewQueue=items.slice().sort(function(){return Math.random()-.5;});reviewIdx=0;reviewFlip=false;}
 var w=reviewQueue[reviewIdx];
 if(!w){$("app").innerHTML='<div class="card"><h2>📒 复习</h2><p class="muted">词汇本是空的，先去背几个词吧。</p><button class="btn" onclick="go(\'vocab\')">去背词卡</button></div>';return;}
 var intervals=[1,2,4,7,15,30];
@@ -367,8 +517,19 @@ $("modeFlip").onclick=function(){reviewMode="flip";keepScroll(vReview);};
 $("modeQuiz").onclick=function(){reviewMode="quiz";keepScroll(vReview);};
 bindSpeak();renderNav();}
 /* 故事 */
-function vStories(){$("app").innerHTML='<div class="card"><h2>📖 超短故事</h2><p class="muted">每篇只有几十个词，每句都很短。先背几个生词，再读故事——每个词都能点，中文对照可以开关。看不懂随时点词，不丢人，动物们都这样读。</p><div class="progress"><i style="width:'+Math.round(Object.keys(state.readStories).length/DATA.stories.length*100)+'%"></i></div><p class="muted">已读 '+Object.keys(state.readStories).length+" / "+DATA.stories.length+"</p></div>"+
-DATA.stories.map(function(st){return '<button class="entry" style="margin:8px 0" onclick="go(\'story\',\''+st.id+'\')"><b>'+MEMBERS[st.hero].emoji+" "+esc(st.titleDe)+'</b> <span class="muted">'+esc(st.titleZh)+'</span><p>'+esc(st.topic)+" · A1"+(state.readStories[st.id]?" · 已读 ✅":"")+"</p></button>";}).join("");}
+var storyFilter="todo",storyShow=10;
+function vStories(){
+ var list=DATA.stories.filter(function(st){return storyFilter==="all"||(storyFilter==="todo"?!state.readStories[st.id]:!!state.readStories[st.id]);});
+ var shown=list.slice(0,storyShow);
+ $("app").innerHTML='<div class="card"><h2>📖 超短故事</h2><p class="muted">每篇只有几十个词，每句都很短。先背几个生词，再读故事——每个词都能点，中文对照可以开关。</p><div class="progress"><i style="width:'+Math.round(Object.keys(state.readStories).length/DATA.stories.length*100)+'%"></i></div><p class="muted">已读 '+Object.keys(state.readStories).length+" / "+DATA.stories.length+'</p><div class="row"><button class="btn" id="contStoryBtn">▶ 继续读下一篇</button></div>'
+ +'<div class="chips">'+[["todo","未读"],["all","全部"],["done","已读"]].map(function(x){return '<button class="chip '+(storyFilter===x[0]?"on":"")+'" data-stf="'+x[0]+'">'+x[1]+"</button>";}).join("")+"</div></div>"
+ +shown.map(function(st){return '<button class="entry" style="margin:8px 0" onclick="go(\'story\',\''+st.id+'\')"><b>'+MEMBERS[st.hero].emoji+" "+esc(st.titleDe)+'</b> <span class="muted">'+esc(st.titleZh)+"</span><p>"+esc(st.topic)+" · A1"+(state.readStories[st.id]?" · 已读 ✅":"")+"</p></button>";}).join("")
+ +(!shown.length?'<div class="card"><p class="muted">故事全读完啦 🎉 可以在「已读」里重读喜欢的。</p></div>':"")
+ +(list.length>storyShow?'<button class="btn ghost" id="storyMore" style="width:100%">加载更多（还剩 '+(list.length-storyShow)+' 篇）</button>':"");
+ $("contStoryBtn").onclick=contStory;
+ document.querySelectorAll("[data-stf]").forEach(function(b){b.onclick=function(){storyFilter=b.getAttribute("data-stf");storyShow=10;keepScroll(render);};});
+ var more=$("storyMore");if(more)more.onclick=function(){storyShow+=10;keepScroll(render);};
+}
 var storyStep=0,storyZh=true,storyId=null;
 function vStory(){var st=DATA.stories.filter(function(s){return s.id===viewArg;})[0]||DATA.stories[0];
 if(storyId!==st.id){storyId=st.id;storyStep=0;}
@@ -403,10 +564,18 @@ body.querySelectorAll("[data-disc]").forEach(function(b){b.onclick=function(){va
 $("finishStory").onclick=function(){state.readStories[st.id]=today();touch();save();toast("读完一篇！浣熊给你囤了一颗星星 ⭐");go("stories");};}
 bindSpeak();}
 /* 语法 */
-function vGrammar(){$("app").innerHTML='<div class="card"><h2>🔬 语法小课堂</h2><p class="muted">语法不难，就是规则有点多。我们一次只讲一个小点，先给口诀，再慢慢展开。听不懂就点「换个说法」，总有一种讲法适合你。</p></div>'+
-DATA.grammar.map(function(g){return '<button class="entry" style="margin:8px 0" onclick="go(\'gtopic\',\''+g.id+'\')"><b>'+MEMBERS[g.host].emoji+" "+esc(g.title)+'</b><p>口诀：'+esc(g.mnemonic||"")+(state.grammarDone[g.id]?" · 已完成 ✅":"")+"</p></button>";}).join("")+
-'<div class="card"><h3>📕 错题本（'+state.wrong.length+'）</h3>'+(state.wrong.length?state.wrong.slice(-10).reverse().map(function(w){return '<div class="list-item"><div style="flex:1"><b>'+esc(w.q)+'</b><div class="muted">正确答案：'+esc(w.correct)+" · "+esc(w.explain)+'</div></div></div>';}).join(""):'<p class="muted">还没有错题。做错也没关系，错题会住在这里等你再看一眼。</p>')+(state.wrong.length?'<button class="btn ghost small" id="clearWrong">清空错题本</button>':"")+"</div>";
-var cw=$("clearWrong");if(cw)cw.onclick=function(){state.wrong=[];save();keepScroll(render);};}
+var grammarFilter="todo";
+function vGrammar(){
+ var list=DATA.grammar.filter(function(g){return grammarFilter==="all"||(grammarFilter==="todo"?!state.grammarDone[g.id]:!!state.grammarDone[g.id]);});
+ $("app").innerHTML='<div class="card"><h2>🔬 语法小课堂</h2><p class="muted">语法不难，就是规则有点多。我们一次只讲一个小点，先给口诀，再慢慢展开。已完成 '+Object.keys(state.grammarDone).length+" / "+DATA.grammar.length+' 个专题。</p><div class="row"><button class="btn" id="contGrammarBtn">▶ 继续下一个专题</button></div>'
+ +'<div class="chips">'+[["todo","未学"],["all","全部"],["done","已学"]].map(function(x){return '<button class="chip '+(grammarFilter===x[0]?"on":"")+'" data-gf="'+x[0]+'">'+x[1]+"</button>";}).join("")+"</div></div>"
+ +list.map(function(g){return '<button class="entry" style="margin:8px 0" onclick="go(\'gtopic\',\''+g.id+'\')"><b>'+MEMBERS[g.host].emoji+" "+esc(g.title)+"</b><p>口诀："+esc(g.mnemonic||"")+(state.grammarDone[g.id]?" · 已完成 ✅":"")+"</p></button>";}).join("")
+ +(!list.length?'<div class="card"><p class="muted">语法专题全完成啦 🎓</p></div>':"")
+ +'<div class="card"><h3>📕 错题本（'+state.wrong.length+"）</h3>"+(state.wrong.length?state.wrong.slice(-10).reverse().map(function(w){return '<div class="list-item"><div style="flex:1"><b>'+esc(w.q)+'</b><div class="muted">正确答案：'+esc(w.correct)+" · "+esc(w.explain)+"</div></div></div>";}).join(""):'<p class="muted">还没有错题。做错也没关系，错题会住在这里等你再看一眼。</p>')+(state.wrong.length?'<button class="btn ghost small" id="clearWrong">清空错题本</button>':"")+"</div>";
+ $("contGrammarBtn").onclick=contGrammar;
+ document.querySelectorAll("[data-gf]").forEach(function(b){b.onclick=function(){grammarFilter=b.getAttribute("data-gf");keepScroll(render);};});
+ var cw=$("clearWrong");if(cw)cw.onclick=function(){state.wrong=[];save();keepScroll(render);};
+}
 var gQuizState=null;
 function vGTopic(){var g=DATA.grammar.filter(function(x){return x.id===viewArg;})[0]||DATA.grammar[0];
 $("app").innerHTML='<div class="card"><button class="btn ghost small" onclick="go(\'grammar\')">← 语法列表</button><h2 style="margin-top:10px">'+MEMBERS[g.host].emoji+" "+esc(g.title)+'</h2><p class="muted">'+MEMBERS[g.host].name+"主持</p>"+
