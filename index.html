@@ -126,6 +126,20 @@ footer{text-align:center;color:var(--muted);font-size:13px;padding:10px 0 4px}
 .app-chip{background:#ffe9c7;color:#8a5410;border:1.5px solid #f0cf96}
 .theme-panel{max-height:min(72vh,560px);overflow-y:auto}
 .theme-panel[hidden]{display:none!important}
+.today-main{border:3px solid var(--accent2);box-shadow:var(--shadow)}
+.today-main h2{font-size:23px}
+.today-cta{display:block;width:100%;font-size:17px;padding:15px 20px;margin:14px 0 4px}
+.task.next{background:var(--card2);border-radius:16px;padding:11px 10px;margin:4px -6px}
+.task .step{flex:none;width:30px;height:30px;border-radius:50%;background:var(--card2);border:2px solid var(--line);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:14px}
+.task.next .step{background:var(--accent);border-color:var(--accent);color:#fff}
+.task.done .step{background:var(--good);border-color:var(--good);color:#fff}
+.next-tag{display:inline-block;background:var(--accent2);color:#4a3200;border-radius:999px;padding:1px 9px;font-size:12px;font-weight:800;margin-left:6px;vertical-align:2px}
+.home-sub{margin:22px 2px 2px;font-size:16px;color:var(--muted)}
+details.card summary{cursor:pointer;font-weight:800;font-size:17px;list-style:none}
+details.card summary::-webkit-details-marker{display:none}
+details.card summary .muted{font-weight:400}
+.celebrate{text-align:center;padding:8px 0 2px}
+.celebrate .big{font-size:34px}
 </style>
 </head>
 <body data-theme="maple">
@@ -137,7 +151,7 @@ footer{text-align:center;color:var(--muted);font-size:13px;padding:10px 0 4px}
 </div>
 </header>
 <main id="app"></main>
-<footer>动物园德语入门 · v1.3<br><span class="muted">进度只存在你自己的浏览器里</span></footer>
+<footer>动物园德语入门 · v1.4<br><span class="muted">进度只存在你自己的浏览器里</span></footer>
 <nav class="bottom" id="bottomNav"></nav>
 <div id="toastBox"></div>
 <script>
@@ -227,7 +241,7 @@ function achievements(){var nb=Object.keys(state.notebook).length;var mastered=O
 ["🔥","连学 3 天",streak()>=3,"连续学习 3 天"],
 ["🌈","连学 7 天",streak()>=7,"连续学习 7 天"]];}
 
-/* ===== v1.3 每日计划 + 续学定位 ===== */
+/* ===== v1.4 首页一条主线（今日学习）+ v1.3 每日计划/续学定位 ===== */
 var PLANS={easy:{label:"🌱 轻松",words:5,sents:2},standard:{label:"🐾 标准",words:10,sents:3},hard:{label:"🔥 努力",words:15,sents:5}};
 var pendingFlash=false,sentFocus=null,pronFocus=null;
 function wordSeen(w){var k=wordKey(w);return !!(state.knownWords[k]||state.notebook[k]);}
@@ -274,7 +288,7 @@ function dailyStatus(){
   {icon:"🃏",title:"学新词 "+d.wordKeys.length+" 个",sub:"已完成 "+wDone+" / "+d.wordKeys.length+"，按顺序推进不重复",done:wDone>=d.wordKeys.length,btn:"去背词",act:"dailyWords"},
   {icon:"💬",title:"学句型 "+d.sentIdx.length+" 句",sub:"已完成 "+sDone+" / "+d.sentIdx.length+"，整句背下来就能用",done:sDone>=d.sentIdx.length,btn:"去学句",act:"dailySents"},
   {icon:"📒",title:"复习到期词",sub:due?("有 "+due+" 个词到期，按记忆间隔优先复习"):"今天没有到期词，耳朵放假",done:due===0,btn:"去复习",act:"dailyReview"},
-  {icon:"📖",title:"读 1 篇超短故事",sub:"《"+story.titleZh+"》"+(state.readStories[story.id]?" · 已读完 ✅":" · 点词解释+中文对照"),done:!!state.readStories[story.id],btn:"去读",act:"dailyStory"}];
+  {icon:"📖",title:"读 1 篇超短故事",sub:story.titleDe+" · 《"+story.titleZh+"》"+(state.readStories[story.id]?" · 已读完 ✅":" · "+MEMBERS[story.hero].emoji+" "+MEMBERS[story.hero].name+"主演，点词解释+中文对照"),done:!!state.readStories[story.id],btn:"读这篇",act:"dailyStory"}];
  var doneCount=tasks.filter(function(t){return t.done;}).length;
  if(doneCount===tasks.length)touch();
  return{d:d,tasks:tasks,doneCount:doneCount,story:story};
@@ -283,11 +297,25 @@ function dailyHtml(){
  var st=dailyStatus(),p=PLANS[state.planLevel];
  var lines=["慢就是快，今天这一小步就够了。","不用一次学完，动物们陪你排队前进。","学完打勾的样子最可爱了。","昨天不会的，今天认识一个就是赢。"];
  var line=lines[dayIndex(lines.length)];
- return '<div class="card"><h2>🎯 今日任务</h2><p class="muted">🦉 小鸮：'+line+'（'+p.label+'档：新词 '+p.words+' 个 + 句型 '+p.sents+' 句 + 复习 + 故事）</p>'
+ var nextIdx=-1;for(var i=0;i<st.tasks.length;i++)if(!st.tasks[i].done){nextIdx=i;break;}
+ var allDone=nextIdx<0;
+ var html='<div class="card today-main"><h2>🎯 今日学习</h2>'
+ +'<p class="muted"><b>今天就做这几件，按顺序来。</b>不用想先做哪个，点下面大按钮，动物们带你一步一步走。🦉 小鸮：'+line+'</p>'
  +'<div class="chips">'+Object.keys(PLANS).map(function(k){return '<button class="chip '+(state.planLevel===k?"on":"")+'" data-plan="'+k+'">'+PLANS[k].label+' · 词'+PLANS[k].words+'/句'+PLANS[k].sents+'</button>';}).join("")+'</div>'
- +'<div class="progress"><i style="width:'+Math.round(st.doneCount/st.tasks.length*100)+'%"></i></div><p class="muted">今日完成 '+st.doneCount+" / "+st.tasks.length+(st.doneCount===st.tasks.length?" · 全部完成，打卡成功 🎉":"")+'</p>'
- +st.tasks.map(function(t){return '<div class="task'+(t.done?" done":"")+'"><span class="box">'+(t.done?"✅":"⬜")+'</span><div class="grow"><b>'+t.icon+" "+esc(t.title)+'</b><div class="muted">'+esc(t.sub)+'</div></div>'+(t.done?"":'<button class="btn small" data-task="'+t.act+'">'+t.btn+'</button>')+'</div>';}).join("")
- +'</div>';
+ +'<div class="progress"><i style="width:'+Math.round(st.doneCount/st.tasks.length*100)+'%"></i></div><p class="muted">今日完成 '+st.doneCount+" / "+st.tasks.length+(allDone?" · 全部完成 🎉":"")+'</p>';
+ if(allDone){
+  html+='<div class="celebrate"><div class="big">🎉🦝🎉</div><p><b>今天学完啦，打卡成功！</b></p><p class="muted">剩下的时间随便玩，不学也完全没问题。想多学一点也可以，都是可选的。</p>'
+  +'<div class="row" style="justify-content:center"><button class="btn" data-extra="more">再学一点 ▶</button><button class="btn ghost" data-extra="explore">自由探索各板块</button></div></div>';
+ }else{
+  var nx=st.tasks[nextIdx];
+  html+='<button class="btn today-cta" data-task="'+nx.act+'">▶ '+(nextIdx>0?"继续":"开始")+'今日学习 · 第 '+(nextIdx+1)+' 步：'+esc(nx.title)+'</button>';
+ }
+ html+=st.tasks.map(function(t,i){
+  var isNext=i===nextIdx;
+  return '<div class="task'+(t.done?" done":"")+(isNext?" next":"")+'"><span class="step">'+(t.done?"✓":(i+1))+'</span><div class="grow"><b>'+t.icon+" "+esc(t.title)+'</b>'+(isNext?'<span class="next-tag">下一步</span>':"")+'<div class="muted">'+esc(t.sub)+'</div></div>'+(t.done?"":'<button class="btn small'+(isNext?"":" ghost")+'" data-task="'+t.act+'">'+t.btn+'</button>')+'</div>';
+ }).join("");
+ html+='</div>';
+ return html;
 }
 function pathHtml(){
  var stages=[
@@ -297,10 +325,10 @@ function pathHtml(){
   {icon:"📖",name:"故事",done:Object.keys(state.readStories).length,total:DATA.stories.length,act:"contStory",next:nextStory()?("下一篇：《"+nextStory().titleZh+"》"):"故事全读完啦"},
   {icon:"🔬",name:"语法",done:Object.keys(state.grammarDone).length,total:DATA.grammar.length,act:"contGrammar",next:nextGrammar()?("下一专题："+nextGrammar().title):"语法全毕业啦"}];
  var sug=stages.filter(function(x){return x.done<x.total;})[0];
- return '<div class="card"><h2>🗺️ 学习路径</h2><p class="muted">发音 → 句型 → 词卡 → 故事 → 语法，一步一步来。点「继续」直达下一个没学的，不用翻到底。</p>'
+ return '<details class="card"><summary>🗺️ 学习路径进度 <span class="muted">（次要参考，点开看各板块进度）</span></summary><p class="muted">发音 → 句型 → 词卡 → 故事 → 语法。日常跟着上面「今日学习」走就行；想自由跳着学时，点「继续」直达下一个没学的。</p>'
  +stages.map(function(x){var pct=x.total?Math.round(x.done/x.total*100):100;return '<div class="path-row"><span style="font-size:22px">'+x.icon+'</span><div class="grow"><b>'+x.name+'</b> <span class="muted">'+x.done+" / "+x.total+" · "+pct+'%</span><div class="progress"><i style="width:'+pct+'%"></i></div><div class="muted">'+esc(x.next)+'</div></div><button class="btn ghost small" data-cont="'+x.act+'">继续 ▶</button></div>';}).join("")
- +(sug?'<p class="muted" style="margin-top:10px">🦦 海獭建议下一步：先去「'+sug.name+'」——'+esc(sug.next)+'。</p>':'<p class="muted" style="margin-top:10px">🎉 全部板块都走完啦，动物园为你撒花！</p>')
- +'</div>';
+ +(sug?'<p class="muted" style="margin-top:10px">🦦 海獭小建议（可选）：有空时先去「'+sug.name+'」——'+esc(sug.next)+'。</p>':'<p class="muted" style="margin-top:10px">🎉 全部板块都走完啦，动物园为你撒花！</p>')
+ +'</details>';
 }
 function startFlashQueue(queue){flashQueue=queue;flashIdx=0;flashFlip=false;pendingFlash=true;go("vocab");}
 function contVocab(){var i=nextWordIdx();if(i<0){toast("词卡全见过啦，去词汇本复习吧 📒");go("notebook");return;}startFlashQueue(DATA.vocab.slice(i).filter(function(w){return !wordSeen(w);}));}
@@ -310,6 +338,10 @@ function contStory(){var st=nextStory();if(!st){toast("故事全读完啦 🎉")
 function contGrammar(){var g=nextGrammar();if(!g){toast("语法全毕业啦 🎓");go("grammar");return;}go("gtopic",g.id);}
 function bindDaily(){
  document.querySelectorAll("[data-plan]").forEach(function(b){b.onclick=function(){state.planLevel=b.getAttribute("data-plan");save();keepScroll(render);};});
+ document.querySelectorAll("[data-extra]").forEach(function(b){b.onclick=function(){
+   if(b.getAttribute("data-extra")==="more"){var i=nextWordIdx();if(i>=0)contVocab();else contStory();}
+   else{var el=document.getElementById("homeEntries");if(el)el.scrollIntoView({behavior:"smooth",block:"start"});}
+ };});
  document.querySelectorAll("[data-cont]").forEach(function(b){b.onclick=function(){window[b.getAttribute("data-cont")]();};});
  document.querySelectorAll("[data-task]").forEach(function(b){b.onclick=function(){
   var act=b.getAttribute("data-task"),d=ensureDaily();
@@ -320,14 +352,11 @@ function bindDaily(){
  };});
 }
 function vHome(){var h=new Date().getHours();var greet=h<6?"夜深了，小鸮陪你轻轻学一会儿 🌙":h<11?"Guten Morgen! 早上好 ☀️":h<14?"Guten Tag! 中午好 🌤️":h<18?"Guten Tag! 下午好 🍰":"Guten Abend! 晚上好 🌆";
-var s=DATA.sentences[dayIndex(DATA.sentences.length)];var st=DATA.stories[dayIndex(DATA.stories.length)];
-var nb=Object.keys(state.notebook).length,due=Object.values(state.notebook).filter(function(x){return x.due<=today();}).length;
-$("app").innerHTML=sceneHtml()+'<div class="card"><h2>'+greet+'</h2><p class="muted">多邻国分数 10 的基础完全够用——你已经认识 Hallo 和 Danke 了，剩下的我们一步一步来。先发音、再句型、然后读超短故事，动物们全程陪读。</p>'+memberRow()+'<div class="bubble" id="memberBubble">点一点小动物，听听他们说什么 👆</div>'+
+var nb=Object.keys(state.notebook).length;
+$("app").innerHTML=sceneHtml()+'<div class="card"><h2>'+greet+'</h2><p class="muted">多邻国分数 10 的基础完全够用——你已经认识 Hallo 和 Danke 了。<b>今天只看下面「🎯 今日学习」一张卡，按顺序做完就好</b>，其他都是可选的。</p>'+memberRow()+'<div class="bubble" id="memberBubble">点一点小动物，听听他们说什么 👆</div>'+
 '<div class="stats"><div class="stat"><b>'+streak()+'</b><span>连续天数</span></div><div class="stat"><b>'+Object.keys(state.learnedSentences).length+"/"+DATA.sentences.length+'</b><span>已学句型</span></div><div class="stat"><b>'+nb+'</b><span>词汇本</span></div><div class="stat"><b>'+Object.keys(state.readStories).length+"/"+DATA.stories.length+'</b><span>已读故事</span></div></div></div>'+
-dailyHtml()+pathHtml()+'<div class="card"><span class="tag">💬 每日一句</span><p class="de">'+esc(s.de)+'</p><p class="zh">'+esc(s.zh)+'</p><div class="row">'+audioBtn(s.de)+'<button class="btn small" onclick="go(\'sentences\')">去学句型</button></div></div>'+
-'<div class="card"><span class="tag">📖 今日小故事</span><h3>'+esc(st.titleDe)+' · '+esc(st.titleZh)+'</h3><p class="muted">'+MEMBERS[st.hero].emoji+" "+MEMBERS[st.hero].name+"主演 · "+esc(st.topic)+" · A1 超短篇，带中文对照开关</p>"+'<button class="btn small" onclick="go(\'story\',\''+st.id+'\')">读今天的故事</button></div>'+
-(due?'<div class="card"><h3>📒 有 '+due+' 个词到期复习</h3><button class="btn small" onclick="go(\'review\')">开始复习</button></div>':"")+
-'<div class="grid2">'+
+dailyHtml()+pathHtml()+
+'<h3 class="home-sub" id="homeEntries">🧭 自由探索（可选，想学哪个点哪个）</h3><div class="grid2">'+
 '<button class="entry" onclick="go(\'pron\')"><b>🗣️ 发音课</b><p>ä ö ü ß 和 sch、ch 怎么读，先把嘴巴练顺</p></button>'+
 '<button class="entry" onclick="go(\'sentences\')"><b>💬 生存句型</b><p>'+DATA.sentences.length+' 句整句学，点餐问路都能用</p></button>'+
 '<button class="entry" onclick="go(\'vocab\')"><b>🃏 基础词卡</b><p>'+DATA.vocab.length+' 个 A1 词，名词性别用颜色记</p></button>'+
@@ -335,7 +364,7 @@ dailyHtml()+pathHtml()+'<div class="card"><span class="tag">💬 每日一句</s
 '<button class="entry" onclick="go(\'grammar\')"><b>🔬 语法小课堂</b><p>冠词、变位、语序，成员口吻慢慢讲</p></button>'+
 '<button class="entry" onclick="go(\'notebook\')"><b>📒 我的词汇本</b><p>字母排序 · 性别筛选 · 记忆曲线复习</p></button>'+
 '<button class="entry" onclick="go(\'data\')"><b>💾 数据与备份</b><p>导出/导入全部进度与词汇本</p></button></div>'+
-'<div class="card"><h3>🏅 成就</h3>'+achievements().map(function(a){return '<div class="ach '+(a[2]?"":"locked")+'"><span style="font-size:24px">'+a[0]+'</span><div><b>'+a[1]+'</b><div class="muted">'+a[3]+(a[2]?" · 已点亮 🎉":"")+"</div></div></div>";}).join("")+"</div>";bindDaily();}
+'<details class="card"><summary>🏅 成就 <span class="muted">（点开看）</span></summary>'+achievements().map(function(a){return '<div class="ach '+(a[2]?"":"locked")+'"><span style="font-size:24px">'+a[0]+'</span><div><b>'+a[1]+'</b><div class="muted">'+a[3]+(a[2]?" · 已点亮 🎉":"")+"</div></div></div>";}).join("")+"</details>";bindDaily();}
 /* 发音课 */
 var pronQuizState=null,pronFilter="todo",pronShow=7;
 function vPron(){
@@ -427,7 +456,7 @@ function vVocab(){
  if(pendingFlash){pendingFlash=false;renderFlash(true);}
 }
 function renderFlash(scroll){var box=$("flashBox");if(!box)return;var w=flashQueue[flashIdx];
-if(!w){box.innerHTML='<div class="card"><h3>🎉 这一组背完啦！</h3><p class="muted">海獭说：今天的你比昨天多认识了几个德语词，这就够了。</p><div class="row"><button class="btn small" onclick="go(\'home\')">回首页看今日任务</button><button class="btn ghost small" onclick="go(\'notebook\')">去词汇本看看</button></div></div>';touch();return;}
+if(!w){box.innerHTML='<div class="card"><h3>🎉 这一组背完啦！</h3><p class="muted">海獭说：今天的你比昨天多认识了几个德语词，这就够了。</p><div class="row"><button class="btn small" onclick="go(\'home\')">回首页看今日学习</button><button class="btn ghost small" onclick="go(\'notebook\')">去词汇本看看</button></div></div>';touch();return;}
 box.innerHTML='<div class="card"><span class="tag">'+(flashIdx+1)+" / "+flashQueue.length+" · "+esc(w.theme)+'</span><div class="flash" id="flashCard">'
 +(!flashFlip?'<div>'+artBadge(w.article)+'</div><div class="big '+(w.article?"art-"+w.article:"")+'">'+esc(w.word)+'</div><p class="muted">点卡片看意思 👆</p>'
 :'<div class="big" style="font-size:30px">'+esc(w.zh)+"</div>"+(w.plural?'<p class="zh">复数：die '+esc(w.plural)+"</p>":"")+'<p class="de" style="font-size:17px">'+esc(w.example)+'</p><p class="zh">'+esc(w.exZh)+"</p>")
